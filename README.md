@@ -55,7 +55,7 @@
 
 1. create `priority-ticket` skill:
     * run `mkdir .claude/agents`
-    * run `touch .claude/agent/adversarial-reviewer.md`
+    * run `touch .claude/agents/adversarial-reviewer.md`
     * add the following content:
         ```text
         ---
@@ -81,5 +81,47 @@
         ```
 
 
+## Create a `Hook`:
+* Configura un hook que corra el formateador del frontend cad vez que se edite un archivo.
+```json
+// .claude/settings.json
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r '.tool_input.file_path // empty' | { read -r f; case \"$f\" in \"$CLAUDE_PROJECT_DIR/frontend/\"*)",
+            "statusMessage": "Formatting with Prettier..."
+          }
+        ]
+      }
+    ]
+  }
+}
+```
 
+## Sync `AGENTS.md` with `CLAUDE.md` files:
 
+```bash
+ln -s CLADUE.MD AGENTS.md
+```
+
+## 
+
+```bash
+find .claude -maxdepth 4 -type f -print
+```
+
+expected:
+
+```text
+.claude/settings.json
+.claude/settings.local.json
+.claude/agents/adversarial-reviewer.md
+.claude/hooks/format-frontend.sh
+.claude/skills/commit/SKILL.md
+.claude/skills/priority-ticket/SKILL.md
+```
