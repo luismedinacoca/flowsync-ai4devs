@@ -125,3 +125,33 @@ expected:
 .claude/skills/commit/SKILL.md
 .claude/skills/priority-ticket/SKILL.md
 ```
+
+## To no Harness project
+
+```text in claude
+Implementa este ticket:
+
+Título: Implementar login en el frontend.
+
+Descripción:
+Implementar la autenticación en el frontend, consumiendo el backend de auth ya existente:
+
+- POST /api/v1/auth/signup
+- POST /api/v1/auth/login
+
+Usar shadcn/ui para los componentes.
+
+Criterios de aceptación:
+- Pantalla de registro con email y password que llame a signup.
+- Pantalla de login con email y password que llame a login y guarde el token.
+- Tras login exitoso, redirigir a una vista protegida que consuma GET /api/v1/account/profile.
+- Credenciales inválidas o email ya registrado deben mostrar un mensaje claro.
+- Añadir navegación entre login y registro.
+
+Antes de modificar archivos, explora el repositorio y entra en plan mode para proponer la implementación.
+```
+
+## Result:
+
+* [Pull Request](https://github.com/luismedinacoca/flowsync-ai4devs/pull/1)
+
