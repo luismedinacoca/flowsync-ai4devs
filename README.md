@@ -766,3 +766,856 @@ FS-118 y la de filtrar por estado es FS-142.
   historias no guardadas.
 ```
 
+
+## Prompt 11:
+
+> Coge @docs/backlog/E2-gestion-tareas/us-fechas-vencimiento.md.
+Descompón esta historia en TICKETS: cada ticket = una unidad de trabajo que una persona
+termina en una sesión (media jornada máx).
+Para cada ticket: ID derivado de la historia (la historia es FS-118, así que sus tickets son
+FS-118.1, FS-118.2, FS-118.3…), título, tipo (uno de estos: Endpoint/API, Migración/DB,
+Modelo/Dominio, Frontend, Bug o Test), Definition of Done según su tipo, y dependencias
+(qué ticket lo bloquea).
+El ticket HEREDA los criterios de la historia; su Definition of Done es una checklist de "cómo
+lo entregamos" (tests, manejo de error, convenciones), NO criterios nuevos ni estimación en
+horas.
+El ticket NOMBRA la capa que toca (migración, modelo, endpoint, UI), pero NO diseña:
+nada de tipos de columna, si admiten nulos, índices, nombres de ruta ni status codes. Esa
+decisión es de la implementación.
+
+
+```
+⏺ FS-118 — Descomposición en tickets
+
+  Historia: us-fechas-vencimiento.md. Todos heredan sus criterios CA-1…CA-15.
+
+  ---
+  FS-118.1 — Persistir la fecha de vencimiento en la tarea
+  
+  Tipo: Migración/DB
+  Depende de: —
+  DoD:
+  - La capa de datos guarda una fecha de vencimiento asociada a la tarea, opcional (una tarea puede
+  no tenerla).
+  - El esquema se regenera por el flujo de migración del proyecto, no a mano.
+  - Migración aplica y revierte limpia sobre una base existente sin perder tareas.
+  - No decide aquí tipo de columna, nulabilidad ni índices: eso es implementación.
+
+  ---
+  FS-118.2 — Regla de dominio "tarea vencida"
+
+  Tipo: Modelo/Dominio
+  Depende de: FS-118.1
+  DoD:
+  - El modelo expone si una tarea está vencida a partir de su fecha y su estado (vencida = fecha
+  pasada Y no terminada), cubriendo CA-7…CA-11.
+  - Quitar la fecha o terminar la tarea deja de marcarla vencida; reabrir vuelve a marcarla.
+  - Bloqueo abierto: el criterio de "día pasado" entre husos (CA-12/CA-13) queda pendiente de PA-4;
+  el ticket implementa la regla con el criterio que PA-4 fije, no inventa uno.
+  - Lógica cubierta por tests unitarios de dominio. 
+
+  ---
+  FS-118.3 — Aceptar y modificar la fecha al crear/editar
+
+  Tipo: Endpoint/API
+  Depende de: FS-118.1, FS-118.2
+  DoD:
+  - Crear y editar una tarea admiten fijar, cambiar y quitar la fecha de vencimiento (CA-1, CA-5,
+  CA-6, CA-14).
+  - Crear sin fecha funciona y no marca vencida (CA-3).
+  - Fecha en el pasado se acepta (CA-14).
+  - Fecha inválida o mal formada se rechaza con error explícito, no se guarda basura.
+  - La respuesta pasa por el transformer/serializer del proyecto (convención existente).
+  - Tests funcionales del camino feliz y del rechazo.
+  - No decide aquí nombre de ruta ni status codes.
+
+  ---
+  FS-118.4 — Poner / cambiar / quitar la fecha en la interfaz
+
+  Tipo: Frontend
+  Depende de: FS-118.3
+  DoD:
+  - Al crear y editar una tarea, la persona puede asignar, cambiar y quitar la fecha (CA-1, CA-5,
+  CA-6).
+  - Sin fecha, el campo queda vacío, no muestra fecha por defecto ni texto engañoso (CA-4).
+  - Errores de fecha del backend se muestran en castellano por campo (convención de lib/api.ts).
+  - Llamada nueva añadida en lib/api.ts, no en el componente.
+  - Pasa lint (oxlint) y typecheck (build).
+
+  ---
+  FS-118.5 — Mostrar fecha y marca de vencida en la lista
+
+  Tipo: Frontend
+  Depende de: FS-118.2, FS-118.4
+  DoD:
+  - La lista muestra la fecha de cada tarea (vacío si no tiene) (CA-2, CA-4).
+  - La tarea vencida lleva una marca visible que la distingue; la no vencida no (CA-7, CA-8).
+  - La marca respeta el estado: terminada nunca aparece vencida (CA-9, CA-10).
+  - Componentes shadcn/ui traídos con el CLI, no editados a mano.
+  - Pasa lint y typecheck.
+
+  ---
+  FS-118.6 — Refrescar fecha y marca sin recargar
+
+  Tipo: Frontend
+  Depende de: FS-118.5
+  DoD:
+  Depende de: FS-118.2, FS-118.4
+  DoD:
+  - La lista muestra la fecha de cada tarea (vacío si no tiene) (CA-2, CA-4).
+  - La tarea vencida lleva una marca visible que la distingue; la no vencida no (CA-7, CA-8).
+  - La marca respeta el estado: terminada nunca aparece vencida (CA-9, CA-10).
+  - Componentes shadcn/ui traídos con el CLI, no editados a mano.
+  - Pasa lint y typecheck.
+
+  ---
+  FS-118.6 — Refrescar fecha y marca sin recargar
+
+  Tipo: Frontend
+  Depende de: FS-118.5
+  DoD:
+  - Cuando otra persona cambia o quita la fecha, la lista abierta actualiza fecha y marca sin que el
+  usuario refresque (CA-15).
+  - Bloqueo abierto: el alcance del realtime (solo estado vs. toda mutación) depende de PA-2; si
+  PA-2 recorta, este ticket se ajusta o se marca fuera de FS-118.
+  - Sin notificación ni aviso: la actualización de la lista es la única señal (coherente con RF-21).
+
+  ---
+  FS-118.7 — Cobertura de test de la historia
+
+  Tipo: Test
+  Depende de: FS-118.2, FS-118.3
+  DoD:
+  - Tests de dominio para vencida/no vencida incluyendo transiciones de estado (CA-7…CA-11).
+  - Tests funcionales para poner/cambiar/quitar fecha y fecha pasada (CA-1, CA-5, CA-6, CA-14).
+  - Los que escriben en BD aíslan estado con los hooks de testUtils.db() (evitar fuga entre runs).
+  - CA-12/CA-13 (husos) quedan como test pendiente/marcado skip hasta cerrar PA-4.
+
+  ---
+  Orden sugerido: 118.1 → 118.2 → 118.3 → (118.4 → 118.5 → 118.6) frontend en cadena; 118.7 en
+  paralelo tras 118.2/118.3.
+
+  Dos bloqueos abiertos heredados: PA-4 tapa CA-12/CA-13 (afecta 118.2, 118.7). PA-2 tapa el alcance
+  de 118.6.
+```
+
+
+## Prompt 12:
+
+> Ahora coge la historia FS-142 "Filtrar tareas por estado", de
+@docs/backlog/E2-gestion-tareas/.
+Descompón esta historia en TICKETS con la misma convención que la anterior: ID derivado
+de la historia (la historia es FS-142, así que sus tickets son FS-142.1, FS-142.2…), título,
+tipo (uno de estos: Endpoint/API, Migración/DB, Modelo/Dominio, Frontend, Bug o Test),
+Definition of Done según su tipo, y dependencias (qué ticket lo bloquea).
+El ticket HEREDA los criterios de la historia; su Definition of Done es una checklist de "cómo
+lo entregamos" (tests, manejo de error, convenciones), NO criterios nuevos ni estimación en
+horas.
+El ticket NOMBRA la capa que toca (migración, modelo, endpoint, UI), pero NO diseña:
+nada de tipos de columna, si admiten nulos, índices, nombres de ruta ni status codes. Esa
+decisión es de la implementación.
+
+
+```
+⏺ FS-142 — Descomposición en tickets
+
+  Historia: us-filtrar-por-estado.md. Todos heredan CA-1…CA-10. Sin ticket de Migración/DB: el
+  estado de la tarea ya existe del núcleo de E2; aquí solo se filtra sobre él.
+
+  ▎ Bloqueo abierto heredado: el conjunto de estados válidos depende de PA-3. La validación (142.1) 
+  ▎ usa ese conjunto cuando se cierre, no lo inventa.
+
+  ---
+  FS-142.1 — Definir qué estado de filtro es válido
+
+  Tipo: Modelo/Dominio
+  Depende de: — (PA-3 para el conjunto final)
+  DoD:
+  - El dominio distingue tres casos de un filtro: estado válido con tareas, estado válido sin
+  tareas, estado inexistente (CA-5, CA-6, CA-8).
+  - "Ver todas" es un caso válido explícito, no la ausencia de filtro tratada como error (CA-3,
+  CA-4).
+  - La distinción vacío-válido vs. inexistente queda cubierta por tests unitarios.
+  - No decide aquí cómo se codifica el estado ni su representación: eso es implementación.
+
+  ---
+  FS-142.2 — Filtrar la lista por estado
+
+  Tipo: Endpoint/API
+  Depende de: FS-142.1
+  DoD:
+  - La consulta de tareas admite filtrar por un estado y devolver solo esas (CA-1).
+  - "Ver todas" devuelve todas sin filtrar (CA-3).
+  - Estado válido sin tareas devuelve lista vacía informada, no error (CA-5).
+  - Estado inexistente devuelve error explícito, nunca lista vacía en silencio (CA-6, CA-8).
+  - Respuesta pasa por el transformer/serializer del proyecto (convención existente).
+  - Tests funcionales de los tres casos (con tareas, vacío válido, inexistente).
+  - No decide aquí nombre de ruta, parámetro ni status codes.
+
+  ---
+  FS-142.3 — Control de filtro en la interfaz
+
+  Tipo: Frontend
+  Depende de: FS-142.2
+  DoD:
+  - La persona puede filtrar por un estado y volver a "ver todas" (CA-1, CA-3).
+  - Queda visible qué estado se está filtrando: se ve que es una vista recortada, no todas (CA-2).
+  - Por defecto, al abrir sin tocar nada, se ven todas (CA-4).
+  - Llamada nueva añadida en lib/api.ts, no en el componente.
+  - Componentes shadcn/ui traídos con el CLI, no editados a mano.
+  - Pasa lint (oxlint) y typecheck (build).
+
+  ---
+  FS-142.4 — Estados vacío y de error en la vista
+
+  Tipo: Frontend
+  Depende de: FS-142.3
+  DoD:
+  - Filtro válido sin resultados muestra vacío con mensaje "no hay tareas en ese estado" (CA-5).
+  - Estado inexistente muestra el aviso de error en castellano y la vista sigue usable: se puede
+  volver a "ver todas" o elegir válido, no queda en blanco ni rota (CA-6, CA-7).
+  - Vacío-válido y error se ven distintos, nunca se confunden (CA-8).
+  - Error traducido vía ApiError de lib/api.ts, no manejado a mano en el componente.
+  - Pasa lint y typecheck.
+
+  ---
+  FS-142.5 — Marca de vencida bajo filtro
+
+  Tipo: Frontend
+  Depende de: FS-142.3
+  DoD:
+  - Las tareas que salen del filtro conservan su marca de vencida (CA-10).
+  - El filtro por estado no oculta ni altera la marca de FS-118.
+  - Dependencia cruzada: requiere la marca de vencida entregada (FS-118.5). Si FS-118.5 no está,
+  este ticket queda bloqueado.
+
+  ---
+  FS-142.6 — Refrescar la lista filtrada sin recargar
+
+  Tipo: Frontend
+  Depende de: FS-142.3
+  DoD:
+  - Con filtro aplicado, cuando otra persona cambia una tarea de forma que entra o sale del estado
+  filtrado, la lista se actualiza sin refrescar (CA-9).
+  - Bloqueo abierto: el alcance del realtime depende de PA-2; si PA-2 recorta a solo-estado,
+  revisar/ajustar este ticket.
+
+  ---
+  FS-142.7 — Cobertura de test de la historia
+
+  Tipo: Test
+  Depende de: FS-142.1, FS-142.2
+  DoD:
+  - Tests de dominio para la distinción válido-con-tareas / válido-vacío / inexistente (CA-5, CA-6,
+  CA-8).
+  - Tests funcionales de filtrado, "ver todas" y error por estado inexistente (CA-1, CA-3, CA-6).
+  - Los que escriben en BD aíslan estado con los hooks de testUtils.db().
+
+  ---
+  Orden sugerido: 142.1 → 142.2 → 142.3 → (142.4, 142.5, 142.6) frontend en paralelo tras 142.3;
+  142.7 tras 142.1/142.2.
+
+  Bloqueos abiertos: PA-3 tapa el conjunto de estados (afecta 142.1, 142.7). PA-2 tapa 142.6. Cruce
+  con FS-118.5 para 142.5.
+```
+
+
+
+## Prompt 13:
+
+> Muéstrame las dependencias entre los tickets de FS-118 como un grafo simple (qué
+bloquea a qué) y el orden de implementación recomendado.
+
+```
+⏺ FS-118 — Grafo de dependencias
+
+  FS-118.1 (Migración/DB)
+     │
+     ▼
+  FS-118.2 (Modelo/Dominio) ──────────────┐
+     │                                    │
+     ▼                                    ▼
+  FS-118.3 (Endpoint/API)            FS-118.7 (Test)
+     │        ▲                           ▲
+     │        └───────────────────────────┘
+     ▼
+  FS-118.4 (Frontend: poner/cambiar/quitar)
+     │
+     ▼   (118.5 necesita 118.2 + 118.4)
+  FS-118.5 (Frontend: lista + marca vencida)
+     │
+     ▼
+  FS-118.6 (Frontend: refrescar sin recargar)
+
+  Aristas "X bloquea a Y":
+  - 118.1 → 118.2
+  - 118.1 → 118.3
+  - 118.2 → 118.3
+  - 118.2 → 118.5
+  - 118.2 → 118.7
+  - 118.3 → 118.4
+  - 118.3 → 118.7
+  - 118.4 → 118.5
+  - 118.5 → 118.6
+
+  Orden recomendado
+
+  1. FS-118.1 — Migración/DB. Raíz, nadie avanza sin persistencia.
+  2. FS-118.2 — Dominio. Desbloquea endpoint, marca y tests.
+  3. FS-118.3 — Endpoint. Cierra el backend.
+  4. FS-118.7 — Test. Puede arrancar en paralelo aquí (ya tiene 118.2 y 118.3).
+  5. FS-118.4 — Frontend edición de fecha.
+  6. FS-118.5 — Frontend lista + marca.
+  7. FS-118.6 — Frontend realtime. Último; además tapado por PA-2.
+
+  Ruta crítica: 118.1 → 118.2 → 118.3 → 118.4 → 118.5 → 118.6.
+  Paralelizable: 118.7 tras 118.3 (junto con 118.4).
+
+  Bloqueos externos: PA-4 afecta 118.2 y 118.7 (husos, CA-12/CA-13) — no frena el resto, se
+  implementa la regla y se deja el criterio de día abierto. PA-2 afecta 118.6.
+```
+
+```
+⏺ Mismo grafo, formato Mermaid.
+
+  graph TD
+      T1["FS-118.1 · Migración/DB"]
+      T2["FS-118.2 · Modelo/Dominio"]
+
+⏺ Mismo grafo, formato Mermaid.
+
+  graph TD
+      T1["FS-118.1 · Migración/DB"]
+      T2["FS-118.2 · Modelo/Dominio"]
+⏺ Mismo grafo, formato Mermaid.
+
+  graph TD
+      T1["FS-118.1 · Migración/DB"]
+      T2["FS-118.2 · Modelo/Dominio"]
+
+  graph TD
+      T1["FS-118.1 · Migración/DB"]
+      T2["FS-118.2 · Modelo/Dominio"]
+      T3["FS-118.3 · Endpoint/API"]
+      T2["FS-118.2 · Modelo/Dominio"]
+      T3["FS-118.3 · Endpoint/API"]
+      T4["FS-118.4 · Frontend: poner/cambiar/quitar"]
+      T3["FS-118.3 · Endpoint/API"]
+      T4["FS-118.4 · Frontend: poner/cambiar/quitar"]
+      T5["FS-118.5 · Frontend: lista + marca vencida"]
+      T6["FS-118.6 · Frontend: refrescar sin recargar"]
+      T7["FS-118.7 · Test"]
+      T7["FS-118.7 · Test"]
+
+
+      T1 --> T2
+      T1 --> T3
+      T2 --> T3
+      T2 --> T5
+      T3 --> T4
+      T3 --> T7
+      T4 --> T5
+      T5 --> T6
+
+  Orden recomendado (cadena lineal, ruta crítica marcada):
+
+  graph LR
+      T1["1 · FS-118.1"] --> T2["2 · FS-118.2"] --> T3["3 · FS-118.3"] --> T4["5 · FS-118.4"] -->
+  T5["6 · FS-118.5"] --> T6["7 · FS-118.6"]
+      T3 -.paralelo.-> T7["4 · FS-118.7"]
+
+      classDef critica fill:#ffe0e0,stroke:#c00,stroke-width:2px;
+      class T1,T2,T3,T4,T5,T6 critica;
+
+  Ruta crítica: 118.1 → 118.2 → 118.3 → 118.4 → 118.5 → 118.6. 118.7 en paralelo tras 118.3.
+
+  Bloqueos externos: PA-4 → 118.2, 118.7 (husos). PA-2 → 118.6.
+```
+
+
+### 1. Grafo de Dependencias (Top-Down)
+```mermaid
+graph TD
+    T1["FS-118.1 · Migración/DB"]
+    T2["FS-118.2 · Modelo/Dominio"]
+    T3["FS-118.3 · Endpoint/API"]
+    T4["FS-118.4 · Frontend: poner/cambiar/quitar"]
+    T5["FS-118.5 · Frontend: lista + marca vencida"]
+    T6["FS-118.6 · Frontend: refrescar sin recargar"]
+    T7["FS-118.7 · Test"]
+
+    T1 --> T2
+    T1 --> T3
+    T2 --> T3
+    T2 --> T5
+    T3 --> T4
+    T3 --> T7
+    T4 --> T5
+    T5 --> T6
+```
+
+### 2. Orden Recomendado y Ruta Crítica (Left-Right)
+
+```mermaid
+graph LR
+    T1["1 · FS-118.1"] --> T2["2 · FS-118.2"]
+    T2 --> T3["3 · FS-118.3"]
+    T3 --> T4["5 · FS-118.4"]
+    T4 --> T5["6 · FS-118.5"]
+    T5 --> T6["7 · FS-118.6"]
+    
+    T3 -. "paralelo" .-> T7["4 · FS-118.7"]
+
+    classDef critica fill:#ffe0e0,stroke:#c00,stroke-width:2px;
+    class T1,T2,T3,T4,T5,T6 critica;
+```
+
+
+* Ruta crítica: 118.1 → 118.2 → 118.3 → 118.4 → 118.5 → 118.6
+* Paralelo: 118.7 (en paralelo tras 118.3)
+* Bloqueos externos:
+    * PA-4 → 118.2, 118.7 (husos)
+    * PA-2 → 118.6
+
+
+
+
+## Prompt 14:
+
+> Estima cada ticket en t-shirt sizing (S/M/L) y da una nota de riesgo. No inentes horas exactas; explica en qué se basa cada talla.
+
+
+```
+⏺ FS-118 — Tallas y riesgo
+
+  ┌────────┬────────────────────────┬───────┬────────┐
+  │ Ticket │          Tipo          │ Talla │ Riesgo │
+  ├────────┼────────────────────────┼───────┼────────┤
+  │ 118.1  │ Migración/DB           │ S     │ Bajo   │
+  ├────────┼────────────────────────┼───────┼────────┤
+  │ 118.2  │ Modelo/Dominio         │ M     │ Alto   │
+  ├────────┼────────────────────────┼───────┼────────┤
+  │ 118.3  │ Endpoint/API           │ S     │ Bajo   │
+  ├────────┼────────────────────────┼───────┼────────┤
+  │ 118.4  │ Frontend edición       │ M     │ Medio  │
+  ├────────┼────────────────────────┼───────┼────────┤
+  │ 118.5  │ Frontend lista + marca │ S     │ Bajo   │
+  ├────────┼────────────────────────┼───────┼────────┤
+  │ 118.6  │ Frontend realtime      │ L     │ Alto   │
+  ├────────┼────────────────────────┼───────┼────────┤
+  │ 118.7  │ Test                   │ M     │ Medio  │
+  └────────┴────────────────────────┴───────┴────────┘
+
+  Base de cada talla
+
+  118.1 — S. Un campo opcional en la tarea. El flujo de migración ya existe y regenera el esquema
+  solo. Una migración, cero lógica. Riesgo bajo: solo revertibilidad limpia.
+
+  118.2 — M. No es un campo, es una regla con estados: vencida = fecha pasada Y no terminada, más
+  recálculo al cambiar fecha/estado y al reabrir (CA-9/10/11). Varias transiciones que probar.
+  Riesgo alto no por tamaño sino por PA-4: el criterio de "día pasado" entre husos está sin cerrar;
+  si PA-4 llega tarde o cambia, se retoca la regla. Es el corazón de la historia.
+
+  118.3 — S. Aceptar/cambiar/quitar la fecha al crear/editar sobre endpoints que ya existen.
+  Convención de validación y serializer ya montada. Sube un pelo por el caso de quitar fecha y
+  rechazo de fecha inválida, pero sigue acotado.
+
+  118.4 — M. Toca dos flujos (crear y editar), selector de fecha, estado "sin fecha" limpio (CA-4) y
+  errores por campo en castellano. Frontend con varios estados de UI. Riesgo medio: UX del
+  date-picker y el vacío honesto suelen dar más vueltas de lo previsto.
+
+  118.5 — S. Pintar la fecha y una marca condicional. La condición vive en 118.2, aquí solo se
+  ├────────┼────────────────────────┼───────┼────────┤
+  │ 118.4  │ Frontend edición       │ M     │ Medio  │
+  ├────────┼────────────────────────┼───────┼────────┤
+  │ 118.5  │ Frontend lista + marca │ S     │ Bajo   │
+  ├────────┼────────────────────────┼───────┼────────┤
+  │ 118.6  │ Frontend realtime      │ L     │ Alto   │
+  ├────────┼────────────────────────┼───────┼────────┤
+  │ 118.7  │ Test                   │ M     │ Medio  │
+  └────────┴────────────────────────┴───────┴────────┘
+
+  Base de cada talla
+
+  118.1 — S. Un campo opcional en la tarea. El flujo de migración ya existe y regenera el esquema
+  solo. Una migración, cero lógica. Riesgo bajo: solo revertibilidad limpia.
+
+  118.2 — M. No es un campo, es una regla con estados: vencida = fecha pasada Y no terminada, más
+  recálculo al cambiar fecha/estado y al reabrir (CA-9/10/11). Varias transiciones que probar.
+  Riesgo alto no por tamaño sino por PA-4: el criterio de "día pasado" entre husos está sin cerrar;
+  si PA-4 llega tarde o cambia, se retoca la regla. Es el corazón de la historia.
+
+  118.3 — S. Aceptar/cambiar/quitar la fecha al crear/editar sobre endpoints que ya existen.
+  Convención de validación y serializer ya montada. Sube un pelo por el caso de quitar fecha y
+  rechazo de fecha inválida, pero sigue acotado.
+
+  118.4 — M. Toca dos flujos (crear y editar), selector de fecha, estado "sin fecha" limpio (CA-4) y
+  errores por campo en castellano. Frontend con varios estados de UI. Riesgo medio: UX del
+  date-picker y el vacío honesto suelen dar más vueltas de lo previsto.
+
+  118.5 — S. Pintar la fecha y una marca condicional. La condición vive en 118.2, aquí solo se
+  consume. Trabajo visual acotado.
+
+  118.6 — L. Propagar cambios sin refrescar no existe hoy en el stack: no hay realtime montado
+  (polling o SSE/WebSocket = infra nueva). Es la pieza más cara y doblemente arriesgada: técnica
+  (montar el canal) + alcance (PA-2 aún no decide si el realtime cubre toda mutación o solo estado).
+  Puede que ni sea de esta historia según PA-2.
+
+  118.7 — M. Cubre dominio (transiciones de estado) + funcional (poner/cambiar/quitar, fecha pasada)
+  + aislamiento de BD con testUtils.db(). Riesgo medio: CA-12/CA-13 (husos) quedan en skip hasta
+  PA-4, así que la cobertura nace incompleta a propósito.
+
+  Lectura rápida
+
+  - Los dos que mandan: 118.2 (riesgo de decisión, PA-4) y 118.6 (riesgo técnico + PA-2). Ahí está
+  el peligro, no en el tamaño bruto.
+  - Baratos y seguros: 118.1, 118.3, 118.5.
+  - Recomendación: cerrar PA-4 antes de tocar 118.2, y decidir PA-2 antes de comprometer 118.6 — o
+  sacar 118.6 de FS-118 y tratar el realtime como su propia pieza en E3.
+```
+
+
+## Prompt 15:
+
+> Coloca en una matriz impacto vs complejidad las historias de E2 "Gestión de tareas"
+(incluidas las que quedaron fuera del MVP) y también el sync en tiempo real de E3
+"Actividad del equipo", y propón un orden de backlog. Marca los "quick wins" (alto impacto,
+baja complejidad).
+
+
+```
+⏺ Matriz Impacto × Complejidad — E2 + sync E3
+
+  Impacto = cuánto mueve el bucle "veo qué hay → escribo la mía → otro lo ve sin preguntar".
+  Complejidad = esfuerzo de construcción sobre el stack actual.
+
+  ALTO   │ H-E2-3 Cambiar estado ⭐   │ E3 Sync tiempo real 🎲
+  IMPACTO│ H-E2-1 Crear mínima   ⭐   │ FS-118 Fechas/vencidas
+         │ H-E2-7 Filtrar (142)  ⭐   │
+         │                           │
+         ├───────────────────────────┼───────────────────────────
+         │ H-E2-4 Editar             │ (vacío)
+   MEDIO │ H-E2-5 Reasignar          │
+         │ H-E2-6 Borrar             │
+         │ H-E2-2 Completar al crear │
+         ├───────────────────────────┼───────────────────────────
+         │ H-E2-8 Crear sin resp.⚠️   │ Ordenar/buscar/agrupar 🚫
+   BAJO  │                           │ Historial de cambios   🚫
+   (o −) │ (nada útil aquí)          │ Prioridades/etiquetas/kanban 🚫
+         │                           │ Subtareas/dependencias 🚫
+         │                           │ Bandeja reasignar+avisar 🚫
+         └───────────────────────────┴───────────────────────────
+              BAJA COMPLEJIDAD            ALTA COMPLEJIDAD
+
+  ⭐ quick win · 🎲 apuesta grande · ⚠️  bloqueado por decisión · 🚫 fuera de MVP
+
+  Quick wins (alto impacto, baja complejidad)
+
+  - H-E2-1 Crear tarea mínima — la puerta de entrada, solo título.
+  - H-E2-3 Cambiar estado desde la lista — el write más frecuente, corazón de la frescura.
+  - H-E2-7 Filtrar por estado (FS-142) — poco código, desbloquea "centrarse en lo pendiente".
+
+  Casos aparte
+
+  - E3 Sync tiempo real 🎲 — impacto máximo (es la propuesta de valor), pero complejidad alta: no
+  hay realtime en el stack + PA-2 sin cerrar. Alto valor / alto coste = apuesta, no quick win.
+  - FS-118 Fechas/vencidas — impacto alto-medio, complejidad media, arrastra PA-4. Va después del
+  núcleo escribible.
+  - H-E2-8 Crear sin responsable ⚠️  — barato pero impacto dudoso y bloqueado por PA-7; no entra
+  hasta decidir.
+
+  Orden de backlog propuesto
+
+  Tanda 1 — núcleo escribible (quick wins):
+  1. H-E2-1 Crear mínima
+  2. H-E2-3 Cambiar estado
+  3. H-E2-6 Borrar
+  4. H-E2-4 Editar
+  5. H-E2-5 Reasignar
+
+  Tanda 2 — consumo y contexto:
+  6. H-E2-7 Filtrar (FS-142)
+  7. H-E2-2 Completar datos al crear
+  8. FS-118 Fechas/vencidas (cerrar PA-4 antes de la regla de dominio)
+
+  Tanda 3 — la apuesta que valida el producto:
+  9. E3 Sync tiempo real (decidir PA-2 antes; sin esto el MVP "informa" pero no cumple "sin 
+  preguntar")
+
+  Bloqueadas / fuera: H-E2-8 (espera PA-7). Ordenar/buscar, prioridades, kanban, subtareas,
+  dependencias, bandeja de reasignación, historial → OUT del MVP.
+
+  Tensión de secuencia honesta: las tandas 1–2 son fáciles y dan producto usable pero no validan la
+  hipótesis central (frescura sin preguntar). Esa la valida la tanda 3, que es la más cara. Si solo
+  se hicieran los quick wins, tendrías un gestor de tareas plano más, no FlowSync.
+```
+
+
+## Prompt 16:
+
+> Escribe en docs/backlog/ el backlog que acabamos de construir: los tickets de cada historia
+(ID derivado FS-118.1…, título, tipo, Definition of Done y dependencias), el grafo de
+dependencias y el orden de implementación, y la matriz impacto/complejidad de las historias
+de E2 con el orden de backlog priorizado. Respeta lo que hemos decidido en vivo; no
+añadas horas ni criterios nuevos.
+
+
+```
+⏺ Escribo 3 archivos: tickets FS-118, tickets FS-142, y un overview con grafo + orden + matriz.
+
+⏺ Write(docs/backlog/E2-gestion-tareas/tickets-fs-118.md)
+  ⎿  Wrote 122 lines to docs/backlog/E2-gestion-tareas/tickets-fs-118.md
+       2 # FS-118 — Tickets
+       3 Historia: [`us-fechas-vencimiento.md`](./us-fechas-vencimiento.md). Todos los tickets heredan los criterios CA-1…CA-15 de la historia. La Defin
+         ition of Done es "cómo lo entregamos", no criterios nuevos.
+       4 
+       5 ---
+       6 
+       7 ### FS-118.1 — Persistir la fecha de vencimiento en la tarea
+       8 **Tipo:** Migración/DB
+       9 **Depende de:** —
+      10 **DoD:**
+     … +115 lines (ctrl+o to expand)
+
+⏺ Write(docs/backlog/E2-gestion-tareas/tickets-fs-142.md)
+  ⎿  Wrote 107 lines to docs/backlog/E2-gestion-tareas/tickets-fs-142.md
+       2 # FS-142 — Tickets
+       3 Historia: [`us-filtrar-por-estado.md`](./us-filtrar-por-estado.md). Todos los tickets heredan los criterios CA-1…CA-10 de la historia. Sin tick
+         et de Migración/DB: el estado de la tarea ya existe del núcleo de E2; aquí solo se filtra sobre él.
+       4 
+       5 > **Bloqueo abierto heredado:** el conjunto de estados válidos depende de PA-3. La validación (142.1) usa ese conjunto cuando se cierre, no lo 
+       6 inventa.
+       7 ---
+       8
+       9 ### FS-142.1 — Definir qué estado de filtro es válido
+      10 **Tipo:** Modelo/Dominio
+     … +101 lines (ctrl+o to expand)
+
+⏺ Write(docs/backlog/README.md)
+  ⎿  Wrote 84 lines to docs/backlog/README.md
+       1 # Backlog — FlowSync MVP
+       2 
+       3 Deriva del PRD ([`../prd/flowsync-mvp.md`](../prd/flowsync-mvp.md)) y de sus puntos abiertos (PA-1…PA-10).
+       4 
+       5 ## Contenido
+       6 
+       7 - [`E2-gestion-tareas/us-fechas-vencimiento.md`](./E2-gestion-tareas/us-fechas-vencimiento.md) — historia FS-118 con criterios.
+       8 - [`E2-gestion-tareas/us-filtrar-por-estado.md`](./E2-gestion-tareas/us-filtrar-por-estado.md) — historia FS-142 con criterios.
+       9 - [`E2-gestion-tareas/tickets-fs-118.md`](./E2-gestion-tareas/tickets-fs-118.md) — tickets, grafo y orden de FS-118.
+      10 - [`E2-gestion-tareas/tickets-fs-142.md`](./E2-gestion-tareas/tickets-fs-142.md) — tickets, grafo y orden de FS-142.
+     … +77 lines (ctrl+o to expand)
+
+⏺ Backlog escrito. 3 archivos:
+
+  - docs/backlog/README.md — overview: tabla de historias E2, matriz impacto/complejidad, quick wins, orden priorizado en 3 tandas, tensión de secuencia.
+  - docs/backlog/E2-gestion-tareas/tickets-fs-118.md — 7 tickets, grafo Mermaid, orden, tabla de tallas/riesgo.
+  - docs/backlog/E2-gestion-tareas/tickets-fs-142.md — 7 tickets, grafo Mermaid, orden.
+
+  Todo respeta lo decidido en vivo. Sin horas, sin criterios nuevos — los tickets heredan CA-* de sus historias. Bloqueos abiertos (PA-2/PA-3/PA-4/PA-7)
+  marcados donde tocan. Tallas t-shirt de FS-118 incluidas (las de FS-142 no las pediste, no las inventé).
+```
+
+
+## Prompt 17:
+
+>Materializa el backlog en el tablero FLOW de Jira usando el MCP de Atlassian. Hazlo
+SECUENCIAL, en este orden, sin lanzar creaciones en paralelo:
+1. Crea la HISTORIA FS-118 como issue de tipo "Historia". Título: «FS-118 — Fechas de
+vencimiento y tareas vencidas». Descripción: sus criterios de aceptación en
+Given/When/Then, en español (DADO / CUANDO / ENTONCES), tal como los aprobamos
+(reglas de negocio, sin endpoints ni status codes). Etiquetas: "E2" y "FS-118".
+2. Lee la clave que Jira devuelve para esa historia (tiene la forma FLOW-nnn) y úsala en el
+paso 3.
+3. Crea cada ticket de esa historia (FS-118.1, FS-118.2, FS-118.3…) como issue de tipo
+"Subtarea", pasando el parámetro parent con la clave FLOW-nnn de la historia. En cada
+subtarea: título con su ID derivado («FS-118.1 — …»), descripción con su tipo y su
+Definition of Done, etiquetas "E2" y su ID.
+4. Repite los pasos 1-3 con la HISTORIA FS-142 «Filtrar tareas por estado» y los tickets
+que le hayan salido (FS-142.1, FS-142.2…, los que sean). Si esa historia no tiene ningún
+ticket, créala igualmente como "Historia" y no le cuelgues subtareas.
+5. Crea por último la HISTORIA que encabeza el orden priorizado, como issue de tipo
+"Historia" y SIN subtareas. Título: «E2-1 — Crear tarea con solo el título». Descripción: que
+es la primera del orden de backlog por ser prerrequisito de todo lo demás; que junto con
+E2-2, E2-3 y E2-4 forma la base de la capability de tareas (requisitos RF-5 a RF-9 del PRD:
+crear con solo el título, título obligatorio, responsable por defecto, los tres estados fijos y
+cambiar el estado desde la lista); y que TODAVÍA no tiene criterios de aceptación escritos,
+porque hoy solo enriquecimos las dos historias de arriba. Etiquetas: "E2" y "E2-1".
+Restricciones que debes respetar:
+- Los tipos de issue de este proyecto están EN ESPAÑOL: usa literalmente "Historia" y
+"Subtarea". "Story" o "Sub-task" no resuelven.
+- Una subtarea NO se puede crear sin parent: la historia va siempre primero y su clave se
+encadena a cada subtarea.
+- No inventes claves de Jira: la clave real la asigna Jira (FLOW-nnn). FS-118 y FS-118.1 son
+nuestra convención y viven en el título y las etiquetas, nunca como clave.
+
+
+```
+⏺ Need historia criteria. Read both US files.
+
+  Read 2 files (ctrl+o to expand)
+
+⏺ Now load Atlassian tools + verify project/issue types.
+
+⏺ Get cloudId.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ Verify FLOW project issue types.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ Problema: tipos de issue del proyecto FLOW están en inglés, no español. Metadata real:
+
+  - Story, Subtask, Epic, Bug, Task (id 10008 = Story, 10006 = Subtask, subtask=true)
+  - No existe Historia ni Subtarea.
+
+  Tu restricción dice usar literalmente "Historia"/"Subtarea" y que "Story"/"Sub-task" no resuelven. Pero en este site pasa lo contrario: createJiraIssue con "Historia" fallará — el único tipo de
+  nivel historia es Story, y el único subtask es Subtask.
+
+  Antes de crear nada.
+
+⏺ User answered Claude's questions:
+  ⎿  · El proyecto FLOW solo tiene tipos en inglés (Story, Subtask). No hay Historia/Subtarea. ¿Cómo procedo? → Usar Story y Subtask
+
+⏺ Confirmado. Story=10008, Subtask=10006. Secuencial. Creo historia FS-118.
+
+⏺ Calling atlassian… (ctrl+o to expand)
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Tool use
+
+   atlassian - Create issue(cloudId: "9944b6d7-b361-4e66-b217-c567bc45fa60", projectKey: "FLOW", issueTypeName: "Story", summary: "FS-118 — Fechas de vencimiento y tareas vencidas",
+   additional_fields: {"labels":["E2","FS-118"]}, description: "## Historia\n\nComo miembro del equipo, quiero poner, cambiar o quitar la fecha de vencimiento de una tarea y ver marcada la que
+   se ha pasado de plazo, para reaccionar a lo atrasado sin recordar fechas de memoria.\n\n>Dependencia abierta: los criterios sobre qué día cuenta como vencido entre husos horarios dependen de
+   PA-4. Marcados abajo.\n\n## Criterios de aceptación\n\n### Poner y ver la fecha (camino feliz)\n\n**CA-1**\nDADO que estoy creando o editando una tarea\nCUANDO le asigno una fecha de
+
+⏺ Problema: tipos de issue del proyecto FLOW están en inglés, no español. Metadata real:
+
+  - Story, Subtask, Epic, Bug, Task (id 10008 = Story, 10006 = Subtask, subtask=true)
+  - No existe Historia ni Subtarea.
+
+  Tu restricción dice usar literalmente "Historia"/"Subtarea" y que "Story"/"Sub-task" no resuelven. Pero en este site pasa lo contrario: createJiraIssue con "Historia" fallará — el único tipo de
+  nivel historia es Story, y el único subtask es Subtask.
+
+  Antes de crear nada.
+
+⏺ User answered Claude's questions:
+  ⎿  · El proyecto FLOW solo tiene tipos en inglés (Story, Subtask). No hay Historia/Subtarea. ¿Cómo procedo? → Usar Story y Subtask
+
+⏺ Confirmado. Story=10008, Subtask=10006. Secuencial. Creo historia FS-118.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ Historia FS-118 = FLOW-1. Ahora 7 subtareas, secuencial, parent FLOW-1.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-118.1 = FLOW-2. Sigo con FS-118.2.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-118.2 = FLOW-3. FS-118.3.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-118.3 = FLOW-4. FS-118.4.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-118.4 = FLOW-5. FS-118.5.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-118.2 = FLOW-3. FS-118.3.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-118.3 = FLOW-4. FS-118.4.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-118.4 = FLOW-5. FS-118.5.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-118.5 = FLOW-6. FS-118.6.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-118.6 = FLOW-7. FS-118.7 (última de 118).
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-118 completa (7 subtareas). Ahora historia FS-142.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ Historia FS-142 = FLOW-9. 7 subtareas, parent FLOW-9. FS-142.1.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-142.1 = FLOW-10. FS-142.2.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-142.2 = FLOW-11. FS-142.3.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-142.3 = FLOW-12. FS-142.4.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-142.4 = FLOW-13. FS-142.5.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-142.5 = FLOW-14. FS-142.6.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-142.6 = FLOW-15. FS-142.7 (última de 142).
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-142 completa (7 subtareas). Última: historia E2-1, sin subtareas.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ Backlog materializado en FLOW. Todo secuencial. 17 issues.
+
+⏺ FS-142.4 = FLOW-13. FS-142.5.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-142.5 = FLOW-14. FS-142.6.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-142.6 = FLOW-15. FS-142.7 (última de 142).
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ FS-142 completa (7 subtareas). Última: historia E2-1, sin subtareas.
+
+  Called atlassian (ctrl+o to expand)
+
+⏺ Backlog materializado en FLOW. Todo secuencial. 17 issues.
+
+  Nota: tipos del proyecto están en inglés — usé Story/Subtask (aprobado por ti). No existen
+  "Historia"/"Subtarea".
+
+  FS-118 — Fechas de vencimiento (FLOW-1, Story)
+  - FS-118.1 → FLOW-2 · FS-118.2 → FLOW-3 · FS-118.3 → FLOW-4 · FS-118.4 → FLOW-5 · FS-118.5
+  → FLOW-6 · FS-118.6 → FLOW-7 · FS-118.7 → FLOW-8
+
+  FS-142 — Filtrar por estado (FLOW-9, Story)
+  - FS-142.1 → FLOW-10 · FS-142.2 → FLOW-11 · FS-142.3 → FLOW-12 · FS-142.4 → FLOW-13 ·
+  FS-142.5 → FLOW-14 · FS-142.6 → FLOW-15 · FS-142.7 → FLOW-16
+
+  E2-1 — Crear tarea con solo el título (FLOW-17, Story, sin subtareas)
+
+  Cada subtarea colgada de su historia vía parent. Etiquetas E2 + su ID en todas. Historias
+  con criterios DADO/CUANDO/ENTONCES; subtareas con tipo + DoD; E2-1 sin criterios, encabeza
+  el orden priorizado (RF-5…RF-9).
+```
