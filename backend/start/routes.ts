@@ -10,10 +10,20 @@
 import { middleware } from '#start/kernel'
 import router from '@adonisjs/core/services/router'
 import { controllers } from '#generated/controllers'
+import openapi from '@foadonis/openapi/services/main'
 
 router.get('/', () => {
   return { hello: 'world' }
 })
+
+/**
+ * Documento OpenAPI y su interfaz. Registra tres rutas colgando del path por
+ * defecto `/api`: la UI en `/api`, y el documento en `/api.json` y `/api.yaml`.
+ *
+ * No choca con la API, que vive entera bajo el prefijo `/api/v1`: las tres son
+ * coincidencias exactas, no un grupo con prefijo.
+ */
+openapi.registerRoutes()
 
 router
   .group(() => {

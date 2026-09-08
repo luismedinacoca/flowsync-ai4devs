@@ -515,19 +515,547 @@ Ya estoy en test/tasks-assignee-scenarios, rama de
 
 ## PROMPT 05:
 
->
+> Analiza la estructura real de este proyecto (rutas, controladores, modelos, transformers, la capa de datos y el frontend de React) y genera un diagrama de contenedores estilo C4 en sintaxis Mermaid. Guárdalo en `docs/arch/architecture.md`, con un párrafo corto encima que explique qué muestra. Usa solo lo que exista en el código: si algo no lo puedes verificar leyendo archivos, no lo dibujes.
 
 ### Output:
 
+```text
+# Arquitectura — diagrama de contenedores (C4 nivel 2)
+
+Este diagrama muestra las piezas ejecutables de FlowSync y cómo se hablan entre ellas: la SPA de React que corre en el navegador, la API de AdonisJS y el fichero SQLite donde vive todo el estado. Dentro de cada contenedor se listan solo los elementos que se pueden verificar leyendo el código —las rutas declaradas en `start/routes.ts`, los controladores de `app/controllers/`, los transformers de `app/transformers/`, los modelos de `app/models/` y las tablas que crean las migraciones—, y las flechas entre navegador y API están etiquetadas con los endpoints reales que consume `frontend/src/lib/api.ts`. No hay reverse proxy, caché, cola, servicio externo ni despliegue dibujados porque en el repositorio no existe nada de eso: ambos procesos se arrancan a mano en `localhost` y la única persistencia es el `.sqlite3` local.
+
+```mermaid
+flowchart LR
+  user(["Miembro del equipo<br/>Persona"])
+
+  subgraph browser["Navegador"]
+    spa["<b>SPA FlowSync</b><br/>React 19 + Vite 8 + react-router — localhost:5173<br/>Pantallas: login, register, tasks, tasks/:id, profile<br/>Guards: ProtectedRoute, PublicOnlyRoute<br/>Sesión: AuthProvider"]
+    apiclient["<b>Cliente de API</b><br/>src/lib/api.ts<br/>fetch, cabecera Authorization Bearer,<br/>desenvuelve el data, traduce errores a ApiError,<br/>calcula el día local para hoy"]
+    store[("<b>localStorage</b><br/>clave flowsync.token")]
+  end
+
+  subgraph api["API FlowSync — AdonisJS 7, localhost:3333"]
+    routes["<b>Rutas</b><br/>start/routes.ts, prefijo /api/v1"]
+    mw["<b>Middleware</b><br/>force_json_response, cors,<br/>bodyparser, session, shield,<br/>silent_auth — y auth por grupo"]
+    validators["<b>Validadores VineJS 4</b><br/>app/validators: user, task"]
+    controllers["<b>Controladores</b><br/>NewAccount, AccessTokens, Profile,<br/>Tasks, TaskStatuses, TaskDueDates"]
+    transformers["<b>Transformers</b><br/>User, Task, TaskDetail, TaskAssignee<br/>envueltos en data por ApiSerializer"]
+    models["<b>Modelos Lucid 22</b><br/>User (accessTokens, initials)<br/>Task (belongsTo assignee, isOverdueOn)<br/>extienden database/schema.ts generado"]
+  end
+
+  db[("<b>SQLite</b><br/>better-sqlite3 — backend/tmp/db.sqlite3<br/>Tablas: users, tasks, auth_access_tokens")]
+
+  user -->|"usa por HTTP"| spa
+  spa --> apiclient
+  apiclient -->|"lee y escribe el token"| store
+  apiclient -->|"POST /api/v1/auth/signup<br/>POST /api/v1/auth/login"| routes
+  apiclient -->|"GET /api/v1/account/profile<br/>POST /api/v1/account/logout"| routes
+  apiclient -->|"GET /api/v1/tasks?status=<br/>POST /api/v1/tasks<br/>GET /api/v1/tasks/:id?today="| routes
+  apiclient -->|"PATCH /api/v1/tasks/:id/status<br/>PUT /api/v1/tasks/:id/due-date"| routes
+
+  routes --> mw
+  mw --> controllers
+  controllers -->|"request.validateUsing"| validators
+  controllers -->|"serialize"| transformers
+  controllers --> models
+  transformers --> models
+  models -->|"SQL vía Lucid"| db
+```end
+
+## Notas de lectura
+
+- **La autenticación es por access token opaco.** `config/auth.ts` declara dos guards y el que se usa por defecto es `api` (`DbAccessTokensProvider` sobre `User`); el guard `web` de sesión está configurado pero ninguna ruta lo usa. El token viaja en `Authorization: Bearer` y se guarda en `localStorage`.
+- **Todo lo que cuelga de `/api/v1/account` y de `/api/v1/tasks` está detrás de `middleware.auth()`.** `signup` y `login` son las dos únicas rutas públicas del prefijo. Existe además un `GET /` suelto que devuelve `{ hello: 'world' }` y que el frontend no llama nunca.
+- **Ningún controlador devuelve un modelo crudo:** siempre pasan por un transformer y por `serialize()`, que envuelve la respuesta en `{ data: ... }`. `TaskTransformer` y `TaskDetailTransformer` son tipos distintos a propósito: solo el segundo expone `dueDate` e `isOverdue`.
+- **`database/schema.ts` está autogenerado** desde las migraciones; los modelos lo extienden y solo añaden relaciones, mixins y lógica de dominio.
+- **La misma base de datos sirve al servidor de desarrollo y a los tests:** `config/database.ts` define una única conexión apuntando a `app.tmpPath('db.sqlite3')`, sin override por entorno.
+```
+
+
+```bash
+cd backend && npm install @foadonis/openapi && node ace configure @foadonis/openapi
+```
+
+Open this link: [API](http://localhost:333/api)
+
+```json
+"code": "E_ROUTE_NOT_FOUND",
+"stack": "Exception: Cannot GET:/api\n    at Runner.<anonymous> (file:///Users/luismedina/Desktop/WORKSPACE/SDD/LIDR/REPOSITORIO/flowsync-ai4devs-fork/flowsync-ai4devs/backend/node_modules/@adonisjs/http-server/build/define_config-Cuq6_o-f.js:5078:25)\n    at #invokeWithErrorManagement (file:///Users/luismedina/Desktop/WORKSPACE/SDD/LIDR/REPOSITORIO/flowsync-ai4devs-fork/flowsync-ai4devs/backend/node_modules/@poppinss/middleware/build/index.js:32:45)\n    at next (file:///Users/luismedina/Desktop/WORKSPACE/SDD/LIDR/REPOSITORIO/flowsync-ai4devs-fork/flowsync-ai4devs/backend/node_modules/@poppinss/middleware/build/index.js:8:10)\n    at CorsMiddleware.handle (file:///Users/luismedina/Desktop/WORKSPACE/SDD/LIDR/REPOSITORIO/flowsync-ai4devs-fork/flowsync-ai4devs/backend/node_modules/@adonisjs/cors/build/chunk-UW3J5HVD.js:194:14)\n    at ContainerResolver.call (file:///Users/luismedina/Desktop/WORKSPACE/SDD/LIDR/REPOSITORIO/flowsync-ai4devs-fork/flowsync-ai4devs/backend/node_modules/@adonisjs/fold/build/index.js:255:23)",
+"raw": {
+"name": "Exception",
+"status": 404,
+"code": "E_ROUTE_NOT_FOUND" //  👈🏽  🔥 👈🏽  🔥 👈🏽  🔥
+}
+```
 
 ----
 
 ## PROMPT 06:
 
->
+> Registra las rutas del documento OpenAPI en `start/routes.ts` usando `openapi.registerRoutes()`, tal como pide la documentación del paquete que acabamos de configurar, y cambia en `config/openapi.ts` el título y la versión que dejó el configurador por defecto para que nombren a FlowSync. Después dime a qué URL exacta servido el documento y en qué URL la interfaz, leyendo la configuración y no de lo que suele ser por defecto.
+
+### Output:
+
+Bash(git add adonisrc.ts config/openapi.ts start/routes.ts package.json package-lock.json
+      .adonisjs && git commit -m "$(cat <<'EOF'
+      feat(openapi): servir el document…)
+  ⎿  [docs/project-flow d3e70d5] feat(openapi): servir el documento OpenAPI y su interfaz
+      10 files changed, 149 insertions(+), 33 deletions(-)
+      create mode 100644 backend/config/openapi.ts
+     d3e70d5 feat(openapi): servir el documento OpenAPI y su interfaz
+
+⏺ Hecho, y verificado contra el servidor arrancado — no solo leído.
+
+  Las URLs exactas (registerRoutes() sin argumento, path por defecto '/api' en build/src/openapi.js:82):
+
+  ┌───────────────────┬────────────────────────────────┐
+  │        Qué        │              URL               │
+  ├───────────────────┼────────────────────────────────┤
+  │ Interfaz (Scalar) │ http://localhost:3333/api      │
+  ├───────────────────┼────────────────────────────────┤
+  │ Documento JSON    │ http://localhost:3333/api.json │
+  ├───────────────────┼────────────────────────────────┤
+  │ Documento YAML    │ http://localhost:3333/api.yaml │
+  └───────────────────┴────────────────────────────────┘
+
+  Comprobado con el servidor en marcha: /api devuelve 200 text/html y el HTML apunta a /api.json; /api.json sirve
+  {"info":{"title":"FlowSync API","version":"1.0.0"},...}; /api.yaml devuelve 200.
+
+  La UI es Scalar porque config/openapi.ts tiene ui: 'scalar' — no por defecto: el switch de generateUi() acepta también
+  swagger y rapidoc, sin ninguno preferente.
+
+  Tres cosas que conviene que sepas:
+
+  1. La versión la dejé en 1.0.0, que es justo lo que puso el configurador. Cambié el título a FlowSync API, pero para la
+  versión no encontré ningún valor verificable en el repo: backend/package.json está en 0.0.0 (placeholder del scaffold) y el
+  único dato real es que las rutas cuelgan de /api/v1, que es exactamente lo que 1.0.0 ya dice. Preferí no inventarme un
+  número. Dime cuál quieres y lo cambio.
+  2. El .d.ts del paquete miente sobre la firma. El JSDoc anuncia registerRoutes("/api", (route) =>
+  route.use(middlewares.auth())), pero la firma real es registerRoutes(path?: string): el segundo parámetro no existe. Si algún
+  día quieres proteger la documentación con middleware, no se puede por ahí — habría que envolver el RouteGroup que devuelve.
+  3. Iba a avisarte de un choque con /api/v1 y no lo hay. Las tres rutas son coincidencias exactas (/api, /api.json,
+  /api.yaml), no un grupo con prefijo. list:routes las muestra conviviendo con las nueve de la API.
+
+  Al commit entraron también adonisrc.ts, config/openapi.ts, package.json y package-lock.json, que eran tu node ace configure
+  sin commitear, más .adonisjs/ regenerado con las tres rutas nuevas. Los dos errores de lint que había (adonisrc.ts:56, falta
+  de ⏎ en config/openapi.ts) venían del configurador; los formateé.
+
+
+* Review [API](http://localhost:3333/api) - est´na los endpoint pero no hay resultados.
+* [API in JSON](http://localhost:3333/api.json)
+----
+
+## PROMPT 07:
+
+> Contrasta el documento OpenAPI servido en `/api.json` con los escenarios de `openspec/specs/tasks/spec.md`. Dime dos cosas por separado: primero, qué exige la spec que el documento NO recoge (parámetros, códigos de respuesta, forma de los objetos); y segundo, si algún escenario de la spec no tiene ningún endpoint que lo sirva. Cita el escenario en cada caso.
+
+### Output:
+
+Contrastado contra el documento servido de verdad (curl http://localhost:3333/api.json), no contra lo que debería generar.
+
+  La causa de todo lo de abajo, en una línea: el documento es un esqueleto. @foadonis/openapi construye el contenido de cada
+  operación a partir de decoradores (@ApiResponse, @ApiBody, @ApiQuery…) sobre los métodos del controlador, y nuestros seis
+  controladores no tienen ni uno. El documento lista las 9 operaciones de la API con sus rutas y verbos correctos, y de ahí no
+  pasa: responses: {} en las nueve, ningún requestBody, components.schemas vacío. Las únicas operaciones descritas de verdad
+  son las tres del propio paquete (/api, /api.json, /api.yaml), que sí llevan decoradores.
+
+  ---
+  1. Lo que la spec exige y el documento no recoge
+
+  Parámetros
+
+  ┌────────────────────────────────────────────────┬───────────────────────────────────────────────────────────────────────┐
+  │                     Falta                      │                               Escenario                               │
+  ├────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────┤
+  │ status en query de GET /api/v1/tasks           │ «Filtrar por un estado concreto» (GET /api/v1/tasks?status=pending).  │
+  │                                                │ El documento trae parameters: []                                      │
+  ├────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────┤
+  │ today en query de GET /api/v1/tasks/{id},      │ «Falta el día de referencia»: sin él la respuesta es 422. El          │
+  │ obligatorio                                    │ documento solo declara el id de ruta                                  │
+  ├────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────┤
+  │ dueDate y today en el cuerpo de PUT            │ «Poner una fecha a una tarea que no tenía», «Quitar la fecha»         │
+  │ /api/v1/tasks/{id}/due-date                    │                                                                       │
+  ├────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────┤
+  │ title en el cuerpo de POST /api/v1/tasks       │ «Alta con el título como único dato»                                  │
+  ├────────────────────────────────────────────────┼───────────────────────────────────────────────────────────────────────┤
+  │ status en el cuerpo de PATCH                   │ «Cambio de estado correcto»                                           │
+  │ /api/v1/tasks/{id}/status                      │                                                                       │
+  └────────────────────────────────────────────────┴───────────────────────────────────────────────────────────────────────┘
+
+  El id de ruta sí aparece, pero tipado {"type": "string"} cuando es un entero autoincremental.
+
+  Códigos de respuesta
+
+  Ninguno. responses: {} en las nueve operaciones. La spec nombra explícitamente al menos estos:
+
+  - 201 en la creación — «Alta con el título como único dato»
+  - 200 en lista, cambio de estado y cambio de fecha — «Filtrar por un estado concreto», «Cambio de estado correcto», «Poner
+  una fecha a una tarea que no tenía»
+  - 404 — «Tarea inexistente» (aparece dos veces: en estado y en fecha) y «Tarea que no existe»
+  - 401 — «Listar sin haber entrado», «Escribir sin haber entrado», «Consultar sin haber entrado», «Acotar sin haber entrado»
+  - 422 — «Título ausente o vacío», «Título que se pasa de largo», «Estado inventado», «Una fecha que no existe se rechaza»,
+  «Día de referencia que no vale»
+
+  El caso más grave es «El error no se confunde con la ausencia», que exige que un 422 sobre status y un 200 con lista vacía
+  sean distinguibles sin ambigüedad por quien consume la API. El documento no describe ninguno de los dos, así que un
+  consumidor que solo lea el documento no puede distinguirlos: la garantía que el escenario pide existe en el código y
+  desaparece en el contrato publicado.
+
+  Forma de los objetos
+
+  components.schemas está vacío, así que no se recoge nada de esto:
+
+  - El envoltorio {"data": ...} que pone ApiSerializer en todas las respuestas — presente en todos los escenarios que citan una
+  respuesta
+  - La forma de una tarea (id, title, status, assignee, createdAt, updatedAt) — «Alta con el título como único dato»
+  - Que status es un enum de exactamente tres valores — «El catálogo de estados no se toca»
+  - Que assignee trae fullName e initials y no el email — «La tarea no filtra datos de cuenta». Es una garantía negativa, y sin
+  schema el documento no la puede hacer
+  - Que fullName puede ser nulo — «Responsable sin nombre»
+  - Que dueDate es AAAA-MM-DD sin hora, y nulable — «La fecha es un día, no un instante», «Sin fecha se dice explícitamente»
+  - isOverdue como booleano ya resuelto — «Fecha del día anterior»
+
+  Y el que más duele: la lista y la tarea suelta devuelven formas distintas a propósito (TaskTransformer sin vencimiento,
+  TaskDetailTransformer con él). El requisito «La lista no lleva el vencimiento» / escenario «La lista calla sobre el
+  vencimiento» es exactamente eso, y como no hay ningún schema, el documento presenta las dos operaciones como igual de
+  indefinidas. Esa separación deliberada es invisible en el contrato.
+
+  Seguridad
+
+  Esto no es una omisión, es una afirmación falsa. Las nueve operaciones llevan security: [], que en OpenAPI significa "no
+  requiere autenticación". Siete de ellas están detrás de middleware.auth(). La spec dedica un requisito entero a lo contrario,
+  «Las tareas exigen sesión» / «Listar sin haber entrado». Tampoco hay securitySchemes, así que el token Bearer no está
+  descrito en ninguna parte.
+
+  ---
+  2. Escenarios sin endpoint que los sirva
+
+  Ninguno. Recorrida la spec entera contra list:routes, cada escenario que necesita un endpoint tiene uno. Los escenarios
+  redactados como «La interfaz SHALL…» no cuentan aquí: los sirven pantallas de React (tasks-page.tsx, task-page.tsx), no la
+  API.
+
+  Dos apuntes que salen del contraste y que no son huecos pero conviene que sepas:
+
+  a) Dos escenarios se sirven de rebote, no con un endpoint propio. «No queda nada abierto, pero sí hay tareas hechas» exige
+  indicar cuántas tareas terminadas hay, y «Todavía no hay nada» exige distinguir el espacio vacío del espacio con todo hecho.
+  No hay endpoint de conteo ni forma de preguntar «¿cuántas hechas?»: tasks-page.tsx:94 se descarga la colección entera de
+  hechas y usa su .length. Funciona y es coherente con «La lista llega entera» (sin paginación), pero el coste crece con el
+  histórico del equipo.
+
+  b) Y ese rebote tiene un fallo. Ese api.listTasks(token, 'done').catch(() => []) convierte cualquier fallo de la segunda
+  petición en doneCount = 0, que en el render (tasks-page.tsx:377) cae en la rama del espacio vacío: «Aquí todavía no hay 
+  nada». Es literalmente lo que el escenario «No queda nada abierto, pero sí hay tareas hechas» prohíbe — «NO se muestra el
+  mensaje de espacio sin tareas, que le contaría al equipo que no ha hecho nada». Un corte de red enseña el mensaje falso. Los
+  dos casos son indistinguibles porque el catch los aplasta.
+
+  Puedo arreglar (b), o poner los decoradores para cerrar el punto 1. Dime cuál.
+
+----
+
+## PROMPT 08:
+
+> Decora los controladores de tasks y todas las mejoras listadas para que el documento refleje la soec
+
+### Output:
+Hecho. Verificado contra el documento servido, no contra lo que debería
+  generar.
+
+  Lo que ahora dice /api.json — 5 operaciones de tasks, las 5 con responses,
+  security y schemas; 11 componentes:
+
+  - Parámetros: status en la lista (opcional, con enum de los tres estados),
+  today en la tarea suelta (obligatorio, format: date), id de ruta pasado de
+  string a integer.
+  - Cuerpos: CreateTaskBody, UpdateTaskStatusBody, SetTaskDueDateBody.
+  - Códigos: 200/201 según la operación, más 401, 404 y 422 donde corresponde,
+  cada uno con su ApiErrorResponse.
+  - Formas: el envoltorio {data} es explícito; TaskAssigneeResponse no declara
+  email; fullName es nullable. TaskResponse no tiene dueDate ni isOverdue y
+  TaskDetailResponse sí — comprobado en el documento generado. Son clases
+  separadas y no herencia, para que la lista y la tarea suelta puedan divergir
+  sin arrastrarse.
+  - Seguridad: securitySchemes.bearer en config y security: [{bearer: []}] en
+  las 5. La clave tenía que llamarse bearer exactamente: es lo que emite
+  ApiBearerAuth() (api_security.mjs).
+
+  El bug que elegiste arreglar, confirmado en vivo:
+
+  status=archivado -> 422 {"errors":[{"message":"The selected status is
+  invalid","rule":"enum","field":"status","meta":{"choices":[...]}}]}
+  status=done      -> 200 {"data":[]}
+
+  Los dos casos ya son distinguibles. Y como el rule es enum con meta.choices, el
+  translate() que ya existe en frontend/src/lib/api.ts lo convierte en
+  castellano y activa la rama de tasks-page.tsx:306, que hasta hoy era
+  inalcanzable.
+
+  Tres cosas que debes saber:
+
+  1. Mi primer test falló. Aserté data vacío para status=in_progress y me di de
+  bruces con lo que el test vecino ya advertía: el aislamiento es rollback, no
+  string a integer.
+  - Cuerpos: CreateTaskBody, UpdateTaskStatusBody, SetTaskDueDateBody.
+  - Códigos: 200/201 según la operación, más 401, 404 y 422 donde corresponde,
+  cada uno con su ApiErrorResponse.
+  - Formas: el envoltorio {data} es explícito; TaskAssigneeResponse no declara
+  email; fullName es nullable. TaskResponse no tiene dueDate ni isOverdue y
+  TaskDetailResponse sí — comprobado en el documento generado. Son clases
+  separadas y no herencia, para que la lista y la tarea suelta puedan divergir
+  sin arrastrarse.
+  - Seguridad: securitySchemes.bearer en config y security: [{bearer: []}] en
+  las 5. La clave tenía que llamarse bearer exactamente: es lo que emite
+  ApiBearerAuth() (api_security.mjs).
+
+  El bug que elegiste arreglar, confirmado en vivo:
+
+  status=archivado -> 422 {"errors":[{"message":"The selected status is
+  invalid","rule":"enum","field":"status","meta":{"choices":[...]}}]}
+  status=done      -> 200 {"data":[]}
+
+  Los dos casos ya son distinguibles. Y como el rule es enum con meta.choices, el
+  translate() que ya existe en frontend/src/lib/api.ts lo convierte en
+  castellano y activa la rama de tasks-page.tsx:306, que hasta hoy era
+  inalcanzable.
+
+  Tres cosas que debes saber:
+
+  1. Mi primer test falló. Aserté data vacío para status=in_progress y me di de
+  bruces con lo que el test vecino ya advertía: el aislamiento es rollback, no
+  truncate, y la base compartida traía tareas en ese estado. Reescrito para
+  comparar la forma de las dos respuestas, que es lo que el escenario pide. 26
+  tests pasan, lint y typecheck limpios.
+  2. Solo decoré tasks, como pediste. auth y account (4 operaciones) siguen con
+  responses: {} y security: [] — o sea, siguen declarando que no necesitan token
+  cuando profile y logout sí.
+  3. Sigue abierto el punto (b) del análisis anterior: el .catch(() => []) de
+  tasks-page.tsx:94 que enseña «Aquí todavía no hay nada» cuando falla la
+  consulta de hechas. No lo he tocado.
+
+  La unidad de trabajo (documento OpenAPI) está cerrada. Aún no he abierto PR;
+  dímelo cuando quieras y lo creo con el pase del adversarial-reviewer.
+
+
+----
+
+## PROMPT 09:
+
+> Decora los controladores de auth y todas las mejoras listadas para que el documento refleje la soec
 
 ### Output:
 
 
 ----
 
+## PROMPT 10:
+
+> Escribe un ADR en formato Nygard, con sus cinco apartados (título, contexto, decisión, estado, consecuencias), que registre la decisión de usar las delta-specs de OpenSpec como fuente de verdad viva de este proyecto. Usa como contexto lo que hay de verdad en `openspec/`: las specs, los changes archivados y cómo se relacionan. Guárdalo en `docs/adr/0002-openspec-como-fuente-de-verdad.md`. En consecuencias no pongas solo ventajas: incluye lo que esta decisión nos cuesta.
+
+### Output:
+
+
+----
+
+## PROMPT 11:
+
+> Supongamos que dentro de un año dejamos de mantener las specs de OpenSpec y pasamos a que los tests de integración sean la única fuente de verdad ejecutable. Escribe el ADR que registra ese cambio en `docs/adr/0002-tests-como-fuente-de-verdad-ejecutable.md`, y actualiza el estado del ADR 0001 para que quede marcado como reemplazado por este, con el enlace. No borres ni reescribas el contenido del 0001: su contexto y su decisión siguen siendo lo que se creía entonces.
+
+### Output
+
+https://github.com/luismedinacoca/flowsync-ai4devs/pull/3
+
+  Tres cosas que no puedo dejar sin decir:
+
+  1. Colisión de numeración. Hay dos ficheros 0002 en docs/adr/:
+  - 0002-openspec-como-fuente-de-verdad.md — el que escribí yo en la petición anterior, ya
+  commiteado y en el PR.
+  - 0002-tests-como-fuente-de-verdad-ejecutable.md — el de ahora.
+
+  Tu 0001-openspec-como-fuente-de-verdad.md (que apareció en el árbol mientras corría el
+  revisor, sin trackear) cubre el mismo tema que mi 0002, mejor y con más detalle. Mi 0002
+  sobra y además contiene una línea ahora falsa: «No hay ADR 0001 en el repositorio». No lo he
+  borrado por mi cuenta. Dime si lo elimino o lo renumero.
+
+  2. Defecto real que encontró el revisor, ya arreglado (commit 0a94806): los tres
+  @ApiResponse(404) declaraban ApiErrorResponse ({ errors: [...] }), pero E_ROW_NOT_FOUND de
+  Lucid no define handle() — cae en renderErrorAsJSON() y sale como { message: "Row not found"
+  }. Un cliente generado desde ese documento habría leído errors[0].message y recibido
+  undefined. Nueva clase NotFoundResponse con la forma real. Typecheck y lint en verde.
+
+  De paso, el C4: le faltaban container_bindings e initialize_auth en el middleware, y no
+  dibujaba las tres rutas de openapi.registerRoutes() — que no llevan auth y publican el
+  contrato entero.
+
+  3. Hallazgos del revisor que dejo abiertos, por si quieres alguno:
+  - AGENTS.md:93 y CLAUDE.md:29 siguen con cuatro rutas y «tasks no tiene ni un test».
+  - El ## Purpose de openspec/specs/tasks/spec.md:4 aún dice «todas las tareas del espacio»,
+  que sus propios requisitos contradicen.
+  - El tercer test de status_filter.spec.ts pasaría igual sin el arreglo del validador: cubre
+  otro escenario, no el del 422.
+
+
+---
+
+
+## PROMPT 11:
+
+> Genera el README de la capability de tareas en `docs/capabilities/tasks/README.md`: qué hace, qué endpoints expone, qué reglas de negocio tiene y cómo se prueba en local. Sácalo del código y de `openspec/specs/tasks/spec.md`, y enlaza la spec en vez de copiar sus reglas, para que no haya dos sitios donde se puedan desincronizar.
+
+### Output
+
+[docs+feat: el contrato publicado, el diagrama y el ADR que dice quién manda- #3](https://github.com/luismedinacoca/flowsync-ai4devs/pull/3)
+
+---
+
+## PROMPT 12:
+
+> Añade a `CLAUDE.md`, en la sección de reglas de proceso, una regla corta: cuando un cambio toque rutas, controladores, validadores o transformers de una capability, en el mismo commit hay que regenerar el documento OpenAPI y actualizar el `README` de esa capability en `docs/capabilities//README.md`. Escríbela con el mismo tono y formato que las reglas que ya están ahí, y no añadas ninguna otra.
+
+### Output
+
+Update(CLAUDE.md)
+  ⎿  Added 2 lines, removed 1 line
+      133  - Antes de tocar código, mira en qué rama estás. Si ya estás en una rama de tr
+           abajo —cualquiera que no sea `main` ni una del curso (`s1/start`, `s4/start`..
+           .)—, **sigue en ella**: no abras otra por cada petición. Solo si estás en `mai
+           n` o en una `sN/*` se crea rama nueva (`git checkout -b feat/<slug>`). Nunca c
+           ommittear directo en `main` ni en una `sN/*`.
+      134  - Al cerrar cada petición: usar la skill `/commit`. Un commit por petición, de
+           ntro de la rama de la unidad de trabajo.
+      135  - Al terminar la **unidad de trabajo entera** —no cada petición—, y una sola v
+           ez: `gh pr create` con una descripción completa de los cambios en el cuerpo de
+           l PR, y después el subagente `adversarial-reviewer` sobre ese PR, antes de dar
+           lo por terminado. Si el PR ya está abierto, los commits siguientes de esa unid
+           ad entran solos: no se abre otro ni se repite el pase del subagente.
+      136 -- No repitas ese resumen en el chat: la sesión se va a perder, el PR no. Respo
+          -nde solo con la URL del PR.                                                   
+      136   No newline at end of file
+      137 +- No repitas ese resumen en el chat: la sesión se va a perder, el PR no. Respo
+          +nde solo con la URL del PR.                                                   
+      138 +- Si el cambio toca rutas, controladores, validadores o transformers de una ca
+          +pability, en el **mismo commit** van también el documento OpenAPI regenerado (
+          +decoradores al día y el diff de `.adonisjs/` que deja el arrancar el servidor 
+          +o correr los tests) y el `docs/capabilities/<capability>/README.md` de esa cap
+          +ability. Un contrato o un README que describen otra versión del código no vale
+          +n menos que estar desactualizados: engañan.                                   
+      139   No newline at end of file
+
+⏺ Update(CLAUDE.md)
+  ⎿  Added 1 line, removed 1 line
+      134  - Al cerrar cada petición: usar la skill `/commit`. Un commit por petición, de
+           ntro de la rama de la unidad de trabajo.
+      135  - Al terminar la **unidad de trabajo entera** —no cada petición—, y una sola v
+           ez: `gh pr create` con una descripción completa de los cambios en el cuerpo de
+           l PR, y después el subagente `adversarial-reviewer` sobre ese PR, antes de dar
+           lo por terminado. Si el PR ya está abierto, los commits siguientes de esa unid
+           ad entran solos: no se abre otro ni se repite el pase del subagente.
+      136  - No repitas ese resumen en el chat: la sesión se va a perder, el PR no. Respo
+           nde solo con la URL del PR.
+      137 -- Si el cambio toca rutas, controladores, validadores o transformers de una ca
+          -pability, en el **mismo commit** van también el documento OpenAPI regenerado (
+          -decoradores al día y el diff de `.adonisjs/` que deja el arrancar el servidor 
+          -o correr los tests) y el `docs/capabilities/<capability>/README.md` de esa cap
+          -ability. Un contrato o un README que describen otra versión del código no vale
+          -n menos que estar desactualizados: engañan.                                   
+      137   No newline at end of file
+      138 +- Si el cambio toca rutas, controladores, validadores o transformers de una ca
+          +pability, en el **mismo commit** van también el documento OpenAPI regenerado (
+          +decoradores al día y el diff de `.adonisjs/` que deja el arrancar el servidor 
+          +o correr los tests) y el `docs/capabilities/<capability>/README.md` de esa cap
+          +ability. Un contrato o un README que describen otra versión del código no está
+          -o correr los tests) y el `docs/capabilities/<capability>/README.md` de esa cap
+          -ability. Un contrato o un README que describen otra versión del código no vale
+          -n menos que estar desactualizados: engañan.                                   
+          -código no valen menos que estar desactualizados: engañan.                                     
+      137   No newline at end of file
+      138 +- Si el cambio toca rutas, controladores, validadores o transformers de una capability, en el 
+          +**mismo commit** van también el documento OpenAPI regenerado (decoradores al día y el diff de 
+          +`.adonisjs/` que deja el arrancar el servidor o correr los tests) y el `docs/capabilities/<cap
+          +ability>/README.md` de esa capability. Un contrato o un README que describen otra versión del 
+          +código no están solo desactualizados: engañan.                                                
+      139   No newline at end of file
+
+---
+
+## PROMPT 13:
+
+> Ya está todo el trabajo de hoy en esta rama. Abre el PR con `gh pr create` y escribe una descripción que cuente la historia completa: qué se verificó, qué se arregló, qué documentación se generó y qué regla nueva lleva el harness. No abras más de uno.
+
+### Output
+
+[docs+feat: el flujo del proyecto, de verificar el contrato a la regla que lo mantiene honesto- #4](https://github.com/luismedinacoca/flowsync-ai4devs/pull/4)
+
+---
+
+
+## PROMPT 14:
+
+> Usa el subagente `adversarial-reviewer` contra la capability de tareas: el modelo Task, sus transformers, sus validators y los controladores que sirven `GET /api/v1/tasks` y `GET /api/v1/tasks/:id`. No arregles nada: hoy solo queremos el informe.
+
+### Output
+
+Informe del `adversarial-reviewer`. Nada arreglado, como pediste.
+
+  🔴 Crítico — `isOverdueOn` perdió una de sus tres condiciones
+
+  backend/app/models/task.ts:52-56
+
+  El comentario del método afirma: «Tres condiciones y ninguna más: hay fecha, esa fecha es anterior al día de referencia, y
+  la tarea no está hecha.» El código implementa dos:
+
+  if (this.dueDate === null) return false
+  return this.dueDate < referenceDay        // falta: && this.status !== 'done'
+
+  Lo confirmé en el historial. Commit 707c9b6, «refactor(tasks): simplificar isOverdueOn, que la fecha ya lo dice todo», una
+  línea borrada:
+
+  -    if (this.status === 'done') return false
+
+  La línea que quitó era la tercera condición. El comentario se quedó afirmándola.
+
+  Incumple dos escenarios literales de la spec (openspec/specs/tasks/spec.md:414-422):
+  - Darla por hecha la deja de vencer — «una tarea vencida pasa a done → deja de llegar marcada como vencida»
+  - Una tarea hecha con la fecha pasada — «no llega marcada como vencida»
+
+  Sale por TaskDetailTransformer:29, así que GET /api/v1/tasks/:id y PUT .../due-date devuelven isOverdue: true para tareas
+  ya hechas. Ningún test toca isOverdue.
+
+  Es el mismo patrón exacto que el 422 de la semana pasada: comentario que afirma una garantía que el código no da, y ningún
+  test que lo desmienta.
+
+  🟠 Medio
+
+  - `fullName` de solo espacios produce iniciales vacías. validators/user.ts:13 es vine.string().nullable(), sin
+  trim().minLength(1). '   '.split(' ') → first = '' → initials = ''. El requisito Responsable sin nombre exige que las
+  iniciales lleguen siempre. El test de assignee.spec.ts no lo pilla porque usa fullName: null, que va por la rama del
+  email.
+  - La garantía de AAAA-MM-DD está en la escritura, no en la lectura. dueDate es @column() puro (string | null), sin
+  transform. Si un valor con hora entrara por fuera, '2026-09-07T00:00:00.000Z' < '2026-09-07' da false — falso negativo
+  silencioso.
+
+  🟡 Bajo
+
+  - `?status=pending&status=done` da 422, no last-value-wins. El escenario Un solo estado por petición dice «pedir otro
+  sustituye al anterior en lugar de sumarse». Defendible como asunto de frontend, pero quien llame la API directamente no ve
+  lo que la spec describe.
+  - debug = !app.inProduction expone trazas si un staging no fija NODE_ENV=production.
+
+  Lo refutado (también útil)
+
+  - 2026-02-31 sí se rechaza: vine.date() usa dayjs en modo estricto. El comentario del validador es correcto.
+  - No hay fuga de email por TaskAssigneeTransformer: pick es lista blanca, y assignee.spec.ts:118 lo comprueba con
+  deepEqual de claves.
+  - No hay mass assignment en store: VineJS descarta lo desconocido y el controlador fija status y assigneeId a mano.
+  - No hay N+1 en index: preload son 2 queries fijas. Y la ausencia de paginación es explícita en la spec.
+  - today duplicado → array → 422. Correcto.
+
+---
+
+
+## PROMPT 15:
+
+> 
+
+### Output
+
+
+---
