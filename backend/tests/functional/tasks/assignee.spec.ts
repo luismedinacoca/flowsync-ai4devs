@@ -36,19 +36,32 @@ test.group('Tasks | responsable', (group) => {
   }
 
   /**
-   * La lista siempre devuelve un array de tareas, pero el registro tipado
-   * declara su cuerpo como «una tarea o varias», así que indexarlo sin más no
-   * compila. Se comprueba y se estrecha aquí, en un solo sitio, en vez de
-   * repartir aserciones de tipo por los tests.
+   * La tarea `id` tal y como la devuelve la lista.
+   *
+   * Se busca por `id` y no se coge la primera fila: el aislamiento es una
+   * transacción con rollback, no un truncate, así que las tareas que ya
+   * existieran en la base de datos siguen siendo visibles dentro del test. Con
+   * `orderBy('createdAt', 'desc')`, una tarea previa creada en el mismo
+   * milisegundo dejaría a `[0]` apuntando a otra cosa, y el test pasaría o
+   * fallaría según el estado con el que se arrancara.
+   *
+   * De paso resuelve el tipado: el registro declara el cuerpo de la lista como
+   * «una tarea o varias», y así se estrecha en un solo sitio.
    */
-  function filas(respuesta: any) {
+  function deLaLista(respuesta: any, id: number) {
     const data = respuesta.body().data
 
     if (!Array.isArray(data)) {
       throw new Error('la lista no ha devuelto un array de tareas')
     }
 
-    return data
+    const fila = data.find((tarea) => tarea.id === id)
+
+    if (!fila) {
+      throw new Error(`la tarea ${id} no aparece en la lista`)
+    }
+
+    return fila
   }
 
   test('el responsable llega con su nombre y sus iniciales', async ({ client, assert }) => {
@@ -69,7 +82,7 @@ test.group('Tasks | responsable', (group) => {
 
     for (const assignee of [
       creada.assignee,
-      filas(lista)[0].assignee,
+      deLaLista(lista, creada.id).assignee,
       suelta.body().data.assignee,
     ]) {
       assert.equal(assignee.fullName, 'Ada Lovelace')
@@ -94,12 +107,19 @@ test.group('Tasks | responsable', (group) => {
     // que ambas se comprueban. Que una las recorte no dice nada de la otra.
     const casos: Array<[string, any]> = [
       ['la tarea recién creada', creada.assignee],
-      ['la tarea dentro de la lista', filas(lista)[0].assignee],
+      ['la tarea dentro de la lista', deLaLista(lista, creada.id).assignee],
       ['la tarea suelta', suelta.body().data.assignee],
     ]
 
+    // Se recogen todas las fugas antes de asertar, en vez de asertar dentro del
+    // bucle: la primera aserción que falla corta el test, y entonces el informe
+    // solo señalaría la primera respuesta afectada, dejando sin comprobar las
+    // otras dos. Lo que interesa saber es exactamente cuáles filtran y cuáles no.
+    const fugas = casos.filter(([, assignee]) => 'email' in assignee).map(([donde]) => donde)
+
+    assert.deepEqual(fugas, [], `estas respuestas exponen el email del responsable: ${fugas}`)
+
     for (const [donde, assignee] of casos) {
-      assert.notProperty(assignee, 'email', `${donde} expone el email del responsable`)
       assert.notInclude(
         JSON.stringify(assignee),
         'ada@example.com',
@@ -134,7 +154,7 @@ test.group('Tasks | responsable', (group) => {
 
     for (const assignee of [
       creada.assignee,
-      filas(lista)[0].assignee,
+      deLaLista(lista, creada.id).assignee,
       suelta.body().data.assignee,
     ]) {
       assert.isNull(assignee.fullName)
