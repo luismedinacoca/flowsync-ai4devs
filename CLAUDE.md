@@ -127,7 +127,14 @@ Organización de `src/`:
 La URL de la API sale de `VITE_API_URL` (ver `frontend/.env.example`); por defecto `http://localhost:3333`.
 
 ## Reglas de proceso
-- Antes de tocar código: crear una rama nueva (`git checkout -b feat/<slug>`). Nunca commitear directo en `main`/`s1/start`.
-- Al cerrar la tarea: usar la skill `/commit`, luego `gh pr create` con una descripción completa de los cambios en el cuerpo del PR.
-- Después de abrir el PR: usar el subagente `adversarial-reviewer` sobre él, antes de darlo por terminado.
+
+La unidad es la **unidad de trabajo** (la funcionalidad o el arreglo completo), no la petición suelta. Una unidad de trabajo suele abarcar varias peticiones del chat.
+
+- **Rama: una por unidad de trabajo.** Antes de tocar código, mira en qué rama estás:
+  - En `main` o en una `s<N>/*` (`s1/start`, `s4/demo`…): crear rama nueva (`git checkout -b feat/<slug>`). Nunca commitear directo en esas.
+  - En cualquier otra rama de trabajo: **seguir en ella**. No crear una rama por cada petición.
+- **Commit: uno por petición.** Al cerrar cada petición, usar la skill `/commit`. Varios commits por rama es lo normal y lo esperado.
+- **PR y revisión: una sola vez, al terminar la unidad de trabajo.** No al cerrar cada petición.
+  1. `gh pr create` con una descripción completa de los cambios en el cuerpo del PR.
+  2. Después, el subagente `adversarial-reviewer` sobre el PR, antes de darlo por terminado.
 - No repitas ese resumen en el chat: la sesión se va a perder, el PR no. Responde solo con la URL del PR.
