@@ -128,13 +128,9 @@ La URL de la API sale de `VITE_API_URL` (ver `frontend/.env.example`); por defec
 
 ## Reglas de proceso
 
-La unidad es la **unidad de trabajo** (la funcionalidad o el arreglo completo), no la petición suelta. Una unidad de trabajo suele abarcar varias peticiones del chat.
+La rama es por **unidad de trabajo**; el commit, por **petición**. Una unidad de trabajo son varias peticiones encadenadas sobre lo mismo, y todas viven en la misma rama.
 
-- **Rama: una por unidad de trabajo.** Antes de tocar código, mira en qué rama estás:
-  - En `main` o en una `s<N>/*` (`s1/start`, `s4/demo`…): crear rama nueva (`git checkout -b feat/<slug>`). Nunca commitear directo en esas.
-  - En cualquier otra rama de trabajo: **seguir en ella**. No crear una rama por cada petición.
-- **Commit: uno por petición.** Al cerrar cada petición, usar la skill `/commit`. Varios commits por rama es lo normal y lo esperado.
-- **PR y revisión: una sola vez, al terminar la unidad de trabajo.** No al cerrar cada petición.
-  1. `gh pr create` con una descripción completa de los cambios en el cuerpo del PR.
-  2. Después, el subagente `adversarial-reviewer` sobre el PR, antes de darlo por terminado.
+- Antes de tocar código, mira en qué rama estás. Si ya estás en una rama de trabajo —cualquiera que no sea `main` ni una del curso (`s1/start`, `s4/start`...)—, **sigue en ella**: no abras otra por cada petición. Solo si estás en `main` o en una `sN/*` se crea rama nueva (`git checkout -b feat/<slug>`). Nunca committear directo en `main` ni en una `sN/*`.
+- Al cerrar cada petición: usar la skill `/commit`. Un commit por petición, dentro de la rama de la unidad de trabajo.
+- Al terminar la **unidad de trabajo entera** —no cada petición—, y una sola vez: `gh pr create` con una descripción completa de los cambios en el cuerpo del PR, y después el subagente `adversarial-reviewer` sobre ese PR, antes de darlo por terminado. Si el PR ya está abierto, los commits siguientes de esa unidad entran solos: no se abre otro ni se repite el pase del subagente.
 - No repitas ese resumen en el chat: la sesión se va a perder, el PR no. Responde solo con la URL del PR.
