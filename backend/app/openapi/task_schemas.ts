@@ -132,13 +132,30 @@ export class ApiErrorItem {
 }
 
 /**
- * El formato de error único de la API. Es el mismo para el `401`, el `404` y
- * el `422`, y eso es lo que permite a un cliente distinguirlos por el código y
- * no por la forma.
+ * El formato de error de la API para el `401` y el `422`: los que llegan de
+ * VineJS y del middleware de auth, que sí traen su propio `handle()`.
+ *
+ * El `404` NO usa este formato — ver `NotFoundResponse`.
  */
 export class ApiErrorResponse {
   @ApiProperty({ type: () => [ApiErrorItem] })
   declare errors: ApiErrorItem[]
+}
+
+/**
+ * El `404` de `findOrFail()`. `E_ROW_NOT_FOUND` de Lucid no define `handle()`,
+ * así que no lo formatea nadie: cae en `renderErrorAsJSON()` del exception
+ * handler, que fuera de modo debug responde `{ message }` a secas. No trae
+ * `errors`, y declararlo como si lo trajera haría que un cliente generado
+ * desde este documento leyera `errors[0].message` y recibiera `undefined`.
+ *
+ * En desarrollo la forma es todavía otra —el JSON de Youch, con la traza—,
+ * porque `handler.ts` deja `debug = !app.inProduction`. Aquí se documenta la
+ * de producción, que es la que un cliente puede dar por buena.
+ */
+export class NotFoundResponse {
+  @ApiProperty({ type: 'string', example: 'Row not found' })
+  declare message: string
 }
 
 /**

@@ -10,7 +10,12 @@ import {
   ApiResponse,
   ApiTags,
 } from '@foadonis/openapi/decorators'
-import { ApiErrorResponse, TaskEnvelope, UpdateTaskStatusBody } from '#openapi/task_schemas'
+import {
+  ApiErrorResponse,
+  NotFoundResponse,
+  TaskEnvelope,
+  UpdateTaskStatusBody,
+} from '#openapi/task_schemas'
 
 @ApiTags('Tasks')
 @ApiBearerAuth()
@@ -51,8 +56,9 @@ export default class TaskStatusesController {
   })
   @ApiResponse({
     status: 404,
-    description: 'No existe ninguna tarea con ese identificador.',
-    type: () => ApiErrorResponse,
+    description:
+      'No existe ninguna tarea con ese identificador. Es el único error que no llega en el formato `{ errors }`: `E_ROW_NOT_FOUND` no lo formatea nadie y sale como `{ message }`.',
+    type: () => NotFoundResponse,
   })
   @ApiResponse({
     status: 422,

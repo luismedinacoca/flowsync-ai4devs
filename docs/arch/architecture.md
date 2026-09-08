@@ -13,8 +13,8 @@ flowchart LR
   end
 
   subgraph api["API FlowSync — AdonisJS 7, localhost:3333"]
-    routes["<b>Rutas</b><br/>start/routes.ts, prefijo /api/v1"]
-    mw["<b>Middleware</b><br/>force_json_response, cors,<br/>bodyparser, session, shield,<br/>silent_auth — y auth por grupo"]
+    routes["<b>Rutas</b><br/>start/routes.ts, prefijo /api/v1<br/>más /api, /api.json y /api.yaml<br/>de openapi.registerRoutes(), sin auth"]
+    mw["<b>Middleware</b><br/>server: force_json_response,<br/>container_bindings, cors<br/>router: bodyparser, session, shield,<br/>initialize_auth, silent_auth<br/>— y auth por grupo"]
     validators["<b>Validadores VineJS 4</b><br/>app/validators: user, task"]
     controllers["<b>Controladores</b><br/>NewAccount, AccessTokens, Profile,<br/>Tasks, TaskStatuses, TaskDueDates"]
     transformers["<b>Transformers</b><br/>User, Task, TaskDetail, TaskAssignee<br/>envueltos en data por ApiSerializer"]
@@ -43,7 +43,7 @@ flowchart LR
 ## Notas de lectura
 
 - **La autenticación es por access token opaco.** `config/auth.ts` declara dos guards y el que se usa por defecto es `api` (`DbAccessTokensProvider` sobre `User`); el guard `web` de sesión está configurado pero ninguna ruta lo usa. El token viaja en `Authorization: Bearer` y se guarda en `localStorage`.
-- **Todo lo que cuelga de `/api/v1/account` y de `/api/v1/tasks` está detrás de `middleware.auth()`.** `signup` y `login` son las dos únicas rutas públicas del prefijo. Existe además un `GET /` suelto que devuelve `{ hello: 'world' }` y que el frontend no llama nunca.
+- **Todo lo que cuelga de `/api/v1/account` y de `/api/v1/tasks` está detrás de `middleware.auth()`.** `signup` y `login` son las dos únicas rutas públicas del prefijo. Fuera del prefijo hay más: un `GET /` suelto que devuelve `{ hello: 'world' }` y que el frontend no llama nunca, y las tres que registra `openapi.registerRoutes()` —la interfaz en `/api` y el documento en `/api.json` y `/api.yaml`—, que no llevan ningún middleware de autenticación y publican el contrato entero a quien lo pida.
 - **Ningún controlador devuelve un modelo crudo:** siempre pasan por un transformer y por `serialize()`, que envuelve la respuesta en `{ data: ... }`. `TaskTransformer` y `TaskDetailTransformer` son tipos distintos a propósito: solo el segundo expone `dueDate` e `isOverdue`.
 - **`database/schema.ts` está autogenerado** desde las migraciones; los modelos lo extienden y solo añaden relaciones, mixins y lógica de dominio.
 - **La misma base de datos sirve al servidor de desarrollo y a los tests:** `config/database.ts` define una única conexión apuntando a `app.tmpPath('db.sqlite3')`, sin override por entorno.
