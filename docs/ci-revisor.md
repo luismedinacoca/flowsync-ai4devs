@@ -21,10 +21,10 @@ puede dar una persona con permisos de administración en el repositorio.
    está verificado en ejecución: el workflow no se ha llegado a ejecutar nunca,
    porque no hay credencial con la que ejecutarlo.
 
-Y un detalle de este repositorio en concreto: el prompt manda leer
-`.claude/agents/adversarial-reviewer.md` como fichero de calibración, que es el
-que existe hoy. Si en algún momento aparece un `REVIEW.md` con la calibración,
-hay que apuntar el prompt a él.
+La calibración del revisor vive en `REVIEW.md`, en la raíz del repositorio: qué
+cuenta como hallazgo grave aquí, el tope de sugerencias menores, dónde no debe
+reportar y qué vale como evidencia. El prompt del workflow le manda leerlo antes
+de mirar el diff. Si cambia de sitio, hay que cambiar el prompt.
 
 ## La credencial: dos caminos que no se cruzan
 

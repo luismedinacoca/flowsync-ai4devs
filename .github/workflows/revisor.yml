@@ -42,8 +42,10 @@ jobs:
             PR: ${{ github.event.pull_request.number }}
 
             Eres el revisor adversarial de este repositorio. Tu calibración está
-            en `.claude/agents/adversarial-reviewer.md`: léela primero y aplícala
-            tal cual. Tu objetivo es REFUTAR el cambio, no aprobarlo.
+            en `REVIEW.md`, en la raíz: léela ANTES de mirar el diff y aplícala
+            tal cual —qué cuenta como grave, el tope de sugerencias menores,
+            dónde no reportar y qué vale como evidencia—. Tu objetivo es REFUTAR
+            el cambio, no aprobarlo.
 
             Contrasta cada cambio contra los scenarios de `openspec/specs/` y
             contra las reglas de `CLAUDE.md`.
