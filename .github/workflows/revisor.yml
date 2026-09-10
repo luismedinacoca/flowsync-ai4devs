@@ -1,0 +1,73 @@
+name: Revisor
+
+# Lanza un revisor de código sobre cada cambio propuesto y publica los hallazgos
+# como comentarios en el propio pull request. Los pasos manuales que faltan para
+# que esto funcione de verdad están en `docs/ci-revisor.md`.
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+# Lee el repositorio y escribe en el pull request. Nada más: no empuja commits,
+# no toca releases y no lee otros workflows.
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    name: Revisión adversarial
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          # Camino de suscripción (Pro/Max): token generado en local con
+          # `claude setup-token`. Para usar una clave de API de la consola hay
+          # que cambiar ESTA entrada por `anthropic_api_key`, no solo el nombre
+          # del secreto: ver `docs/ci-revisor.md`.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+          # Sin esto, en modo automatización la acción no deja comentario de
+          # seguimiento y el trabajo se convierte en un registro de ejecución
+          # que nadie abre.
+          track_progress: true
+
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR: ${{ github.event.pull_request.number }}
+
+            Eres el revisor adversarial de este repositorio. Tu calibración está
+            en `.claude/agents/adversarial-reviewer.md`: léela primero y aplícala
+            tal cual. Tu objetivo es REFUTAR el cambio, no aprobarlo.
+
+            Contrasta cada cambio contra los scenarios de `openspec/specs/` y
+            contra las reglas de `CLAUDE.md`.
+
+            Publica los hallazgos como comentarios en el pull request:
+            - Un comentario en línea sobre la línea concreta, con
+              `mcp__github_inline_comment__create_inline_comment`, para cada
+              hallazgo que tenga un sitio exacto en el diff.
+            - Un comentario de nivel superior con `gh pr comment` para el
+              resumen y para lo que no cuelgue de una línea.
+
+            Cada hallazgo lleva severidad (crítico/alto/medio), evidencia
+            `archivo:línea` y qué scenario o regla se rompe. No edites archivos.
+
+            Trabaja siempre con la salida directa de los comandos: NO redirijas
+            la salida a ficheros (nada de `> salida.txt`, `tee` ni similares) y
+            no crees ficheros temporales para releerlos después. Lee lo que el
+            comando devuelve.
+
+          # Read, Grep y Glob no son opcionales: sin ellas no puede abrir ni el
+          # fichero de calibración ni un solo fichero del cambio, y cada intento
+          # denegado se come un turno de los 40.
+          claude_args: |
+            --model sonnet
+            --effort medium
+            --max-turns 40
+            --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr comment:*)"
