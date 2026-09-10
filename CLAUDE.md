@@ -24,7 +24,16 @@ npm test                                        # node ace test
 npm run lint                                    # eslint
 npm run format                                  # prettier --write
 npm run typecheck                               # tsc --noEmit
+npm run openapi:generate                        # escribe docs/api/openapi.json
+npm run openapi:check                           # compara el fichero con lo que genera el código; falla si difieren
 ```
+
+El contrato de la API vive en `docs/api/openapi.json`, generado desde el router
+por `openapi:generate` (mismo `buildDocument()` que sirve `/api.json`).
+`openapi:check` solo compara —regenera en `tmp/` y sale con código 1 explicando
+los campos que difieren—, así que un cambio en rutas, controladores o
+decoradores de OpenAPI se cierra ejecutando `openapi:generate` y commiteando el
+fichero.
 
 Tests (Japa). Dos suites declaradas en `adonisrc.ts`: `unit` (`tests/unit/**/*.spec.ts`, timeout 2s) y `functional` (`tests/functional/**/*.spec.ts`, timeout 30s). Hoy solo hay tests **functional de `auth`** (`tests/functional/auth/`): registro, login, sesión e iniciales. **`tests/unit/` no existe**, y la capability `tasks` no tiene ni un test.
 

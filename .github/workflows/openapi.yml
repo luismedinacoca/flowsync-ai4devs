@@ -1,0 +1,51 @@
+name: OpenAPI
+
+# El contrato vive en `docs/api/openapi.json` y lo genera el código. Este
+# trabajo comprueba que ese fichero sigue siendo lo que el código genera, en
+# cada cambio propuesto y en cada push a la rama principal.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Solo lee el repositorio. No comenta, no etiqueta, no publica nada y no
+# escribe en la rama: si el documento está desfasado, la señal es el trabajo en
+# rojo, no un commit automático.
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: docs/api/openapi.json al día
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias del backend
+        working-directory: backend
+        run: npm ci
+
+      # `openapi:check` arranca la aplicación para leer el router, y arrancarla
+      # valida el entorno contra el esquema de `start/env.ts`. La APP_KEY no
+      # firma nada aquí —no se sirve ni una petición—, pero sin ella el arranque
+      # falla, así que se genera una de usar y tirar.
+      - name: Preparar el entorno
+        working-directory: backend
+        run: |
+          cp .env.example .env
+          node ace generate:key
+
+      # Compara y nada más: no regenera el fichero versionado ni lo commitea.
+      # Cuando falla, la salida nombra los campos que difieren; se arregla en
+      # local con `npm run openapi:generate` y commiteando el resultado.
+      - name: Comprobar el documento OpenAPI
+        working-directory: backend
+        run: npm run openapi:check
